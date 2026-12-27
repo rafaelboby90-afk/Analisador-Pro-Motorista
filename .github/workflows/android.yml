@@ -1,0 +1,52 @@
+
+name: Gerar APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Preparar estrutura
+        run: |
+          mkdir -p app/src/main/java/br/com/analisadorpro/motorista
+          if [ -f MainActivity.kt ]; then
+            cp MainActivity.kt app/src/main/java/br/com/analisadorpro/motorista/
+          fi
+          if [ -f FloatingService.kt ]; then
+            cp FloatingService.kt app/src/main/java/br/com/analisadorpro/motorista/
+          fi
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compilar APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Analisador-Pro-Motorista
+          path: app/build/outputs/apk/debug/*.apk
