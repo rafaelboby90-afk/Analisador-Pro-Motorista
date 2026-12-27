@@ -2,19 +2,29 @@
 package br.com.analisadorpro.motorista
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.graphics.Color
 import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
+
+    private lateinit var botao: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        montarTela()
+    }
+
+    private fun montarTela() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -24,33 +34,84 @@ class MainActivity : Activity() {
 
         val titulo = TextView(this).apply {
             text = "ANALISADOR PRO MOTORISTA"
-            textSize = 24f
+            textSize = 25f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
 
         val descricao = TextView(this).apply {
-            text = "\nMeta diária: R$ 300\nAlvo mínimo: R$ 2,50 por km\nVeículo: Onix 1.0"
+            text = """
+                Meta diária: R$ 300
+                Alvo mínimo: R$ 2,50 por km
+                Veículo: Onix 1.0
+                Consumo: 9 km/l
+                Combustível: Etanol
+            """.trimIndent()
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
+            setPadding(0, 30, 0, 30)
         }
 
-        val botao = Button(this).apply {
+        botao = Button(this).apply {
             text = "ATIVAR BOLHA FLUTUANTE"
+            textSize = 16f
             setOnClickListener {
-                android.widget.Toast.makeText(
-                    this@MainActivity,
-                    "Vamos configurar a bolha na próxima etapa.",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                ativarBolha()
             }
         }
 
         layout.addView(titulo)
         layout.addView(descricao)
-        layout.addView(botao)
+        layout.addView(
+            botao,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
 
         setContentView(layout)
+    }
+
+    private fun ativarBolha() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                "Autorize aparecer sobre outros aplicativos.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+
+            startActivity(intent)
+            return
+        }
+
+        try {
+            val intent = Intent(this, FloatingService::class.java)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+
+            Toast.makeText(
+                this,
+                "Solicitação para ativar a bolha enviada.",
+                Toast.LENGTH_SHORT
+            ).show()
+
+        } catch (e: Exception) {
+            Toast.makeText(
+                this,
+                "Erro ao iniciar a bolha: ${e.message}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 }
