@@ -64,7 +64,7 @@ class FloatingService : Service() {
     private data class Leg(val minutes: Double, val km: Double)
 
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\n", " ").replace(Regex("\s+"), " ")
+        val text = raw.replace("\n", " ").replace(Regex("\\s+"), " ")
         val fareMatch = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
             .findAll(text).firstOrNull { match ->
                 !text.substring(match.range.last + 1).trimStart().startsWith("/km", ignoreCase = true)
