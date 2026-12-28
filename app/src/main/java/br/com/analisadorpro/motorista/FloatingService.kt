@@ -99,7 +99,7 @@ class FloatingService : Service() {
         })
 
         box.addView(TextView(this).apply {
-            text = "Meta diária: R$ 300\nAlvo: R$ 2,50/km\nAguardando leitura da oferta."
+            text = "Meta diária: R$ 500\nAlvo: R$ 2,50/km\nAguardando leitura da oferta."
             textSize = 15f
             setTextColor(Color.WHITE)
         })
