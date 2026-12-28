@@ -37,13 +37,13 @@ class FloatingService : Service() {
         super.onCreate()
         createNotification()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        showBubble()
+        if (Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) showBubble()
+        else stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_OFFER_TEXT) {
-            updatePanel(analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()))
-        } else updatePanel("Aguardando oferta da Uber ou 99...")
+        if (intent?.action == ACTION_OFFER_TEXT) updatePanel(analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()))
+        else updatePanel("Aguardando uma oferta da Uber ou 99...")
         return START_STICKY
     }
 
@@ -61,104 +61,107 @@ class FloatingService : Service() {
         else startForeground(7, notification)
     }
 
+    private data class Leg(val minutes: Double, val km: Double)
+
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\n", " ").replace(Regex("\\s+"), " ")
-        val fare = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{2})?)""", RegexOption.IGNORE_CASE)
-            .find(text)?.groupValues?.getOrNull(1)?.replace(",", ".")?.toDoubleOrNull()
-            ?: return "NÃO FOI POSSÍVEL ANALISAR\nNão identifiquei o valor da oferta."
-        val legs = Regex("""([0-9]{1,3})\s*min(?:utos?)?\s*[•·-]\s*([0-9]+(?:[.,][0-9]+)?)\s*km""", RegexOption.IGNORE_CASE)
-            .findAll(text).map { Pair(it.groupValues[1].toDouble(), it.groupValues[2].replace(",", ".").toDouble()) }.toList()
-        if (legs.size < 2) return "NÃO FOI POSSÍVEL ANALISAR\nValor: @@{brl(fare)}\nNão identifiquei tempo e distância de embarque e viagem. Mantenha o cartão inteiro visível."
-        val pickupMin = legs[0].first
-        val pickupKm = legs[0].second
-        val tripMin = legs[1].first
-        val tripKm = legs[1].second
-        val minutes = pickupMin + tripMin
-        val km = pickupKm + tripKm
-        if (minutes <= 0 || km <= 0) return "NÃO FOI POSSÍVEL ANALISAR\nTempo ou distância inválidos."
-        val fuelCost = km * (FUEL_PRICE / CONSUMPTION_KM_L)
-        val rentShare = (WEEKLY_RENT / WORK_DAYS_PER_WEEK / HOURS_PER_DAY) * (minutes / 60.0)
+        val text = raw.replace("\\n", " ").replace(Regex("\\s+"), " ")
+        val fareMatch = Regex("""R\\$\\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(text)
+            ?: return "AGUARDANDO OFERTA VÁLIDA\nNão consegui identificar o valor. Deixe o cartão da corrida inteiro visível."
+        val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
+            ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
+
+        val patterns = listOf(
+            Regex("""([0-9]{1,3}(?:[.,][0-9]+)?)\\s*min(?:utos?)?\\s*[•·|,( -]+\\s*([0-9]+(?:[.,][0-9]+)?)\\s*km""", RegexOption.IGNORE_CASE),
+            Regex("""([0-9]+(?:[.,][0-9]+)?)\\s*km\\s*[•·|,( -]+\\s*([0-9]{1,3}(?:[.,][0-9]+)?)\\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
+        )
+        val legs = mutableListOf<Leg>()
+        for ((index, pattern) in patterns.withIndex()) {
+            for (match in pattern.findAll(text)) {
+                val first = match.groupValues[1].replace(",", ".").toDoubleOrNull() ?: continue
+                val second = match.groupValues[2].replace(",", ".").toDoubleOrNull() ?: continue
+                legs.add(if (index == 0) Leg(first, second) else Leg(second, first))
+            }
+            if (legs.size >= 2) break
+        }
+        if (legs.size < 2) return "OFERTA DETECTADA\nValor: ${brl(fare)}\nNão consegui confirmar tempo e distância do embarque e da viagem. Não vou chutar os dados."
+
+        val pickup = legs[0]
+        val trip = legs[1]
+        val totalMinutes = pickup.minutes + trip.minutes
+        val totalKm = pickup.km + trip.km
+        if (totalMinutes <= 0.0 || totalKm <= 0.0) return "NÃO FOI POSSÍVEL ANALISAR\nTempo ou distância inválidos."
+
+        val fuelCost = totalKm * (FUEL_PRICE / CONSUMPTION_KM_L)
+        val rentPerHour = WEEKLY_RENT / WORK_DAYS_PER_WEEK / HOURS_PER_DAY
+        val rentShare = rentPerHour * (totalMinutes / 60.0)
         val net = fare - fuelCost - rentShare
-        val netHour = net / (minutes / 60.0)
-        val grossHour = fare / (minutes / 60.0)
-        val rateKm = fare / km
-        val accept = net > 0 && netHour >= DAILY_NET_TARGET / HOURS_PER_DAY
-        val decision = if (accept) "ACEITAR" else "RECUSAR"
-        val reason = if (accept) "A corrida atinge sua meta líquida por hora." else "A corrida fica abaixo da meta líquida de R$ 50,00 por hora."
-        return "$decision\nRecebimento: @@{brl(fare)}\n" +
-            "Embarque: @@{fmt(pickupMin)} min • @@{fmt(pickupKm)} km\n" +
-            "Viagem: @@{fmt(tripMin)} min • @@{fmt(tripKm)} km\n" +
-            "Total: @@{fmt(minutes)} min • @@{fmt(km)} km\n" +
-            "Bruto por hora: @@{brl(grossHour)}\n" +
-            "Combustível: -@@{brl(fuelCost)}\nAluguel rateado: -@@{brl(rentShare)}\n" +
-            "Líquido estimado: @@{brl(net)}\nLíquido por hora: @@{brl(netHour)}\n" +
-            "Receita por km total: @@{brl(rateKm)}\n$reason"
+        val netPerHour = net / (totalMinutes / 60.0)
+        val grossPerHour = fare / (totalMinutes / 60.0)
+        val farePerKm = fare / totalKm
+        val targetPerHour = DAILY_NET_TARGET / HOURS_PER_DAY
+        val profitable = net > 0.0 && netPerHour >= targetPerHour
+        val verdict = if (profitable) "ACEITAR" else "RECUSAR"
+        val reason = when {
+            net <= 0.0 -> "A corrida não cobre os custos estimados."
+            netPerHour < targetPerHour -> "Fica abaixo da sua meta de R$ 50,00 líquidos por hora."
+            else -> "Atinge sua meta de rentabilidade por hora."
+        }
+        return "$verdict\n" +
+            "Recebimento: ${brl(fare)}\n" +
+            "Embarque: ${number(pickup.minutes)} min • ${number(pickup.km)} km\n" +
+            "Viagem: ${number(trip.minutes)} min • ${number(trip.km)} km\n" +
+            "Total: ${number(totalMinutes)} min • ${number(totalKm)} km\n" +
+            "Bruto/h: ${brl(grossPerHour)}\n" +
+            "Combustível: -${brl(fuelCost)}\n" +
+            "Aluguel proporcional: -${brl(rentShare)}\n" +
+            "Líquido estimado: ${brl(net)}\n" +
+            "Líquido/h: ${brl(netPerHour)}\n" +
+            "Valor por km: ${brl(farePerKm)}\n" + reason
     }
 
     private fun brl(value: Double): String = "R$ " + String.format(Locale("pt", "BR"), "%.2f", value)
-    private fun fmt(value: Double): String = String.format(Locale("pt", "BR"), "%.1f", value)
+    private fun number(value: Double): String = String.format(Locale("pt", "BR"), "%.1f", value)
 
     private fun showBubble() {
-        val b = TextView(this).apply {
-            text = "AP"
-            textSize = 17f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(18, 14, 18, 14)
-            setBackgroundColor(Color.rgb(20, 120, 100))
+        val view = TextView(this).apply {
+            text = "AP"; textSize = 17f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(18, 14, 18, 14); setBackgroundColor(Color.rgb(20, 120, 100))
             setOnClickListener { togglePanel() }
         }
-        bubble = b
-        val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        bubble = view
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.END; x = 20; y = 260 }
-        windowManager.addView(b, p)
+        windowManager.addView(view, params)
     }
 
     private fun togglePanel() {
         if (panel != null) {
-            windowManager.removeView(panel)
-            panel = null
-            return
+            windowManager.removeView(panel); panel = null; return
         }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 18, 22, 18)
+            orientation = LinearLayout.VERTICAL; setPadding(22, 18, 22, 18)
             setBackgroundColor(Color.rgb(25, 35, 45))
         }
-        box.addView(TextView(this).apply {
-            text = "ANALISADOR PRO"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-        })
+        box.addView(TextView(this).apply { text = "ANALISADOR PRO"; textSize = 18f; setTextColor(Color.WHITE) })
         resultText = TextView(this).apply {
-            text = lastPanelMessage
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 24)
+            text = lastPanelMessage; textSize = 17f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; setPadding(0, 18, 0, 18)
         }
         box.addView(resultText)
         box.addView(Button(this).apply {
             text = "FECHAR"
-            setOnClickListener {
-                if (panel != null) windowManager.removeView(panel)
-                panel = null
-            }
+            setOnClickListener { panel?.let { windowManager.removeView(it) }; panel = null }
         })
-        val p = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88).toInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        val params = WindowManager.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.88).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
         panel = box
-        windowManager.addView(box, p)
+        windowManager.addView(box, params)
     }
 
     private fun updatePanel(message: String) {
@@ -167,8 +170,8 @@ class FloatingService : Service() {
     }
 
     override fun onDestroy() {
-        bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
-        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        bubble?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         super.onDestroy()
     }
 
