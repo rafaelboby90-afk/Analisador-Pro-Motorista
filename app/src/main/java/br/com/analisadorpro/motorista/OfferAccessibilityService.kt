@@ -57,6 +57,8 @@ class OfferAccessibilityService : AccessibilityService() {
         if (now - lastCaptureAt < 180) return
         lastCaptureAt = now
 
+        // Nunca misture texto de uma oferta anterior com a oferta atual.
+        latestTreeText = ""
         val parts = mutableListOf<String>()
         event.text.forEach { if (!it.isNullOrBlank()) parts.add(it.toString()) }
         try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
@@ -64,8 +66,9 @@ class OfferAccessibilityService : AccessibilityService() {
 
         if (isRideOffer(treeText)) {
             latestTreeText = treeText
-            // A árvore de acessibilidade pode omitir a nota; complemente com OCR da tela atual.
-            startFreshScreenshot()
+            // A árvore já contém valor, embarque e viagem: mostre a análise imediatamente.
+            // Não dependa do OCR para abrir o painel, pois o OCR pode falhar ou atrasar.
+            showOffer(treeText)
             return
         }
 
