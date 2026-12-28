@@ -63,8 +63,12 @@ class FloatingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
-        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-                   else @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            (intent?.getParcelableExtra(EXTRA_RESULT_DATA) as? Intent)
+        }
         if (resultCode == Activity.RESULT_OK && data != null && projection == null) startScreenCapture(resultCode, data)
         return START_NOT_STICKY
     }
@@ -100,17 +104,17 @@ class FloatingService : Service() {
             captureThread = HandlerThread("offer-screen-reader").also { it.start() }
             captureHandler = Handler(captureThread!!.looper)
             imageReader = ImageReader.newInstance(screenWidth, screenHeight, PixelFormat.RGBA_8888, 2)
-            virtualDisplay = projection?.createVirtualDisplay(
-                "AnalisadorProCapture", screenWidth, screenHeight, screenDensity,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader!!.surface, null, captureHandler
-            )
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopCaptureResources()
                     updatePanel("Captura encerrada pelo Android. Inicie novamente pelo aplicativo.")
                 }
             }, captureHandler)
+            virtualDisplay = projection?.createVirtualDisplay(
+                "AnalisadorProCapture", screenWidth, screenHeight, screenDensity,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader!!.surface, null, captureHandler
+            )
             captureHandler?.post(captureRunnable)
             updatePanel("Lendo a tela. Abra Uber ou 99 e aguarde uma oferta.\nA leitura pode falhar se o app ocultar a captura.")
         } catch (e: Exception) {
