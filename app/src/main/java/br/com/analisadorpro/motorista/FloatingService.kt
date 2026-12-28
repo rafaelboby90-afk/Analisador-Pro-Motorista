@@ -83,7 +83,12 @@ class FloatingService : Service() {
         val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
             ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
 
-        val ratingMatch = Regex("""([0-5][.,][0-9]{2})\s*\(\s*[0-9]+\s*\)""").find(text)
+        // A nota pode vir do OCR com estrela, espaços extras ou parênteses separados.
+        val ratingPatterns = listOf(
+            Regex("""(?:★|☆|star)?\s*([0-5][.,][0-9]{2})\s*[（(]\s*[0-9]{1,6}\s*[）)]""", RegexOption.IGNORE_CASE),
+            Regex("""(?:★|☆|star)\s*([0-5][.,][0-9]{2})""", RegexOption.IGNORE_CASE)
+        )
+        val ratingMatch = ratingPatterns.asSequence().mapNotNull { it.find(text) }.firstOrNull()
         val passengerRating = ratingMatch?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull()
 
         val patterns = listOf(
