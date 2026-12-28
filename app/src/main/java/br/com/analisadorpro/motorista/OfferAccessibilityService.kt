@@ -95,10 +95,10 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     private fun isRideOffer(text: String): Boolean {
-        if (!Regex("""R\\$\\s*[0-9]{1,4}(?:[.,][0-9]{1,2})?""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return false
+        if (!Regex("""R\$\s*[0-9]{1,4}(?:[.,][0-9]{1,2})?""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return false
         val patterns = listOf(
-            Regex("""[0-9]{1,3}(?:[.,][0-9]+)?\\s*min(?:utos?)?\\s*[•·|,( -]+\\s*[0-9]+(?:[.,][0-9]+)?\\s*km""", RegexOption.IGNORE_CASE),
-            Regex("""[0-9]+(?:[.,][0-9]+)?\\s*km\\s*[•·|,( -]+\\s*[0-9]{1,3}(?:[.,][0-9]+)?\\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
+            Regex("""[0-9]{1,3}(?:[.,][0-9]+)?\s*min(?:utos?)?\s*[•·|,( -]+\s*[0-9]+(?:[.,][0-9]+)?\s*km""", RegexOption.IGNORE_CASE),
+            Regex("""[0-9]+(?:[.,][0-9]+)?\s*km\s*[•·|,( -]+\s*[0-9]{1,3}(?:[.,][0-9]+)?\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
         )
         return patterns.any { it.findAll(text).count() >= 2 }
     }
