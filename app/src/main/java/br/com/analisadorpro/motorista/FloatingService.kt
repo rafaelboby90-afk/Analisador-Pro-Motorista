@@ -49,6 +49,7 @@ class FloatingService : Service() {
     private var captureThread: HandlerThread? = null
     private var processing = false
     private var lastAnalysis = ""
+    private var lastPanelMessage = "Aguardando leitura da oferta Uber/99..."
     private var screenWidth = 0
     private var screenHeight = 0
     private var screenDensity = 0
@@ -228,7 +229,7 @@ class FloatingService : Service() {
             setTextColor(Color.WHITE)
         })
         resultText = TextView(this).apply {
-            text = "Aguardando leitura da oferta Uber/99..."
+            text = lastPanelMessage
             textSize = 15f
             setTextColor(Color.WHITE)
             setPadding(0, 16, 0, 16)
@@ -249,6 +250,7 @@ class FloatingService : Service() {
     }
 
     private fun updatePanel(message: String) {
+        lastPanelMessage = message
         Handler(mainLooper).post { resultText?.text = message }
     }
 
