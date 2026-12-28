@@ -64,15 +64,15 @@ class FloatingService : Service() {
     private data class Leg(val minutes: Double, val km: Double)
 
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\\n", " ").replace(Regex("\\s+"), " ")
-        val fareMatch = Regex("""R\\$\\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(text)
+        val text = raw.replace("\n", " ").replace(Regex("\s+"), " ")
+        val fareMatch = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(text)
             ?: return "AGUARDANDO OFERTA VÁLIDA\nNão consegui identificar o valor. Deixe o cartão da corrida inteiro visível."
         val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
             ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
 
         val patterns = listOf(
-            Regex("""([0-9]{1,3}(?:[.,][0-9]+)?)\\s*min(?:utos?)?\\s*[•·|,( -]+\\s*([0-9]+(?:[.,][0-9]+)?)\\s*km""", RegexOption.IGNORE_CASE),
-            Regex("""([0-9]+(?:[.,][0-9]+)?)\\s*km\\s*[•·|,( -]+\\s*([0-9]{1,3}(?:[.,][0-9]+)?)\\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
+            Regex("""([0-9]{1,3}(?:[.,][0-9]+)?)\s*min(?:utos?)?\s*[•·|,( -]+\s*([0-9]+(?:[.,][0-9]+)?)\s*km""", RegexOption.IGNORE_CASE),
+            Regex("""([0-9]+(?:[.,][0-9]+)?)\s*km\s*[•·|,( -]+\s*([0-9]{1,3}(?:[.,][0-9]+)?)\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
         )
         val legs = mutableListOf<Leg>()
         for ((index, pattern) in patterns.withIndex()) {
