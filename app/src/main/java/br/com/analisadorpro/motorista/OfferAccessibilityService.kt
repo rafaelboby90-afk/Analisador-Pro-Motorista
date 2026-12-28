@@ -40,8 +40,12 @@ class OfferAccessibilityService : AccessibilityService() {
         event.text.forEach { if (!it.isNullOrBlank()) parts.add(it.toString()) }
         try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
         val treeText = parts.distinct().joinToString(" ").trim()
-        if (treeText.length > 25) {
-            sendToPanel("TEXTO ACESSÍVEL: $treeText")
+        // A árvore pode conter apenas notificações, como o aviso de bateria.
+        // Só usamos esse texto se ele trouxer a taxa R$/km da oferta.
+        val hasRate = Regex("""R\$\s*[0-9]{1,2}(?:[.,][0-9]{1,2})?\s*/\s*km""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(treeText)
+        if (hasRate) {
+            sendToPanel(treeText)
             return
         }
 
