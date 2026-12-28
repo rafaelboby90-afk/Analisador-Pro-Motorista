@@ -120,10 +120,10 @@ class FloatingService : Service() {
             profitMargin < IDEAL_PROFIT_MARGIN -> "Boa margem. A referência ideal é 50%."
             else -> "Excelente margem: atingiu ou superou os 50%."
         }
-        return "$verdict\\n" +
-            "Corrida: ${brl(fare)}\\n" +
-            "Distância: ${number(totalKm)} km • ${number(totalMinutes)} min\\n" +
-            "Lucro líquido: ${brl(net)}\\n" +
+        return "$verdict\n" +
+            "Corrida: ${brl(fare)}\n" +
+            "Distância: ${number(totalKm)} km • ${number(totalMinutes)} min\n" +
+            "Lucro líquido: ${brl(net)}\n" +
             "Margem: ${number(profitMargin)}%"
     }
 
