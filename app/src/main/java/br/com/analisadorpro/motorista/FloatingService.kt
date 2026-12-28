@@ -3,6 +3,7 @@ package br.com.analisadorpro.motorista
 import android.app.*
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -35,7 +36,8 @@ class FloatingService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
-    private var resultText: TextView? = null
+    private var verdictText: TextView? = null
+    private var detailsText: TextView? = null
     private val channelId = "analisador_overlay"
     private var lastPanelMessage = "Aguardando uma oferta da Uber ou 99..."
 
@@ -218,14 +220,24 @@ class FloatingService : Service() {
             textSize = 15f
             setTextColor(Color.WHITE)
         })
-        resultText = TextView(this).apply {
-            text = lastPanelMessage
-            textSize = 14f
+        verdictText = TextView(this).apply {
+            text = "AGUARDANDO"
+            textSize = 30f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 10)
+            setPadding(0, dp(12), 0, dp(8))
         }
-        box.addView(resultText)
+        box.addView(verdictText)
+        detailsText = TextView(this).apply {
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(4).toFloat(), 1.0f)
+            setPadding(dp(4), dp(6), dp(4), dp(12))
+        }
+        box.addView(detailsText)
+        renderPanelMessage(lastPanelMessage)
         box.addView(Button(this).apply {
             text = "FECHAR"
             setOnClickListener { hidePanel() }
@@ -247,17 +259,39 @@ class FloatingService : Service() {
     private fun hidePanel() {
         panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         panel = null
-        resultText = null
+        verdictText = null
+        detailsText = null
     }
 
     private fun updatePanel(message: String) {
         lastPanelMessage = message
         Handler(mainLooper).post {
-            resultText?.text = message
             if (message.startsWith("ACEITAR") || message.startsWith("RECUSAR")) {
                 showPanel()
             }
+            renderPanelMessage(message)
         }
+    }
+
+    private fun renderPanelMessage(message: String) {
+        val lines = message.lines()
+        val verdict = lines.firstOrNull().orEmpty().trim()
+        val isAccept = verdict == "ACEITAR"
+        val isDecline = verdict == "RECUSAR"
+        verdictText?.apply {
+            text = when {
+                isAccept -> "ACEITAR"
+                isDecline -> "RECUSAR"
+                else -> verdict
+            }
+            setTextColor(when {
+                isAccept -> Color.rgb(40, 220, 110)
+                isDecline -> Color.rgb(255, 75, 75)
+                else -> Color.WHITE
+            })
+            textSize = if (isAccept || isDecline) 32f else 21f
+        }
+        detailsText?.text = if (isAccept || isDecline) lines.drop(1).joinToString("\\n") else lines.drop(1).joinToString("\\n").ifBlank { message }
     }
 
     override fun onDestroy() {
