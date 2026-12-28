@@ -118,8 +118,6 @@ class FloatingService : Service() {
             "Viagem: ${number(trip.minutes)} min • ${number(trip.km)} km\n" +
             "Total: ${number(totalMinutes)} min • ${number(totalKm)} km\n" +
             "Bruto/h: ${brl(grossPerHour)}\n" +
-            "Combustível: -${brl(fuelCost)}\n" +
-            "Aluguel proporcional: -${brl(rentShare)}\n" +
             "Líquido estimado: ${brl(net)}\n" +
             "Líquido/h: ${brl(netPerHour)}\n" +
             "Valor por km: ${brl(farePerKm)}\n" + reason
