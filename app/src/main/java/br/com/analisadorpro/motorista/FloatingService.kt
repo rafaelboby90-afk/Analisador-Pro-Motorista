@@ -34,8 +34,9 @@ class FloatingService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_OFFER_TEXT) {
-            val parsed = analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty())
-            updatePanel(if (parsed.isNotBlank()) parsed else "Texto da tela recebido, mas ainda não identifiquei valor e distância.")
+            val raw = intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()
+            val parsed = analyzeOffer(raw)
+            updatePanel(if (parsed.isNotBlank()) parsed else raw.take(1200).ifBlank { "Evento recebido sem texto legível." })
         } else updatePanel("Leitura por Acessibilidade pronta. Abra Uber ou 99 e aguarde uma oferta.")
         return START_STICKY
     }
