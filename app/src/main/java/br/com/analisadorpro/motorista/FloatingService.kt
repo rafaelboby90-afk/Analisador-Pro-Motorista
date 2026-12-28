@@ -291,7 +291,7 @@ class FloatingService : Service() {
             })
             textSize = if (isAccept || isDecline) 32f else 21f
         }
-        detailsText?.text = if (isAccept || isDecline) lines.drop(1).joinToString("\\n") else lines.drop(1).joinToString("\\n").ifBlank { message }
+        detailsText?.text = if (isAccept || isDecline) lines.drop(1).joinToString("\n") else lines.drop(1).joinToString("\n").ifBlank { message }
     }
 
     override fun onDestroy() {
