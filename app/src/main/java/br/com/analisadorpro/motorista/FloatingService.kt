@@ -120,16 +120,11 @@ class FloatingService : Service() {
             profitMargin < IDEAL_PROFIT_MARGIN -> "Boa margem. A referência ideal é 50%."
             else -> "Excelente margem: atingiu ou superou os 50%."
         }
-        return "$verdict\n" +
-            "Recebimento: ${brl(fare)}\n" +
-            "Embarque: ${number(pickup.minutes)} min • ${number(pickup.km)} km\n" +
-            "Viagem: ${number(trip.minutes)} min • ${number(trip.km)} km\n" +
-            "Total: ${number(totalMinutes)} min • ${number(totalKm)} km\n" +
-            "Bruto/h: ${brl(grossPerHour)}\n" +
-            "Líquido estimado: ${brl(net)}\n" +
-            "Líquido/h: ${brl(netPerHour)}\n" +
-            "Margem líquida: ${number(profitMargin)}%\n" +
-            "Valor por km: ${brl(farePerKm)}\n" + reason
+        return "$verdict\\n" +
+            "Corrida: ${brl(fare)}\\n" +
+            "Distância: ${number(totalKm)} km • ${number(totalMinutes)} min\\n" +
+            "Lucro líquido: ${brl(net)}\\n" +
+            "Margem: ${number(profitMargin)}%"
     }
 
     private fun brl(value: Double): String = "R$ " + String.format(Locale("pt", "BR"), "%.2f", value)
