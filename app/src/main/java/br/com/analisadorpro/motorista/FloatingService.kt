@@ -8,7 +8,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -125,19 +129,66 @@ class FloatingService : Service() {
     private fun number(value: Double): String = String.format(Locale("pt", "BR"), "%.1f", value)
 
     private fun showBubble() {
+        val params = WindowManager.LayoutParams(
+            dp(44), dp(44),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.END; x = 8; y = dp(260) }
+
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val view = TextView(this).apply {
-            text = "AP"; textSize = 17f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(18, 14, 18, 14); setBackgroundColor(Color.rgb(20, 120, 100))
-            setOnClickListener { togglePanel() }
+            text = "AP"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            alpha = 0.78f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(20, 120, 100))
+            }
+            setOnTouchListener(object : View.OnTouchListener {
+                private var downX = 0f
+                private var downY = 0f
+                private var startX = 0
+                private var startY = 0
+                private var dragging = false
+
+                override fun onTouch(v: View, event: MotionEvent): Boolean {
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = event.rawX
+                            downY = event.rawY
+                            startX = params.x
+                            startY = params.y
+                            dragging = false
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = (event.rawX - downX).toInt()
+                            val dy = (event.rawY - downY).toInt()
+                            if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) dragging = true
+                            if (dragging) {
+                                params.x = (startX - dx).coerceAtLeast(0)
+                                params.y = (startY + dy).coerceAtLeast(0)
+                                try { windowManager.updateViewLayout(v, params) } catch (_: Exception) {}
+                            }
+                            return true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            if (!dragging) togglePanel()
+                            return true
+                        }
+                    }
+                    return true
+                }
+            })
         }
         bubble = view
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 20; y = 260 }
         windowManager.addView(view, params)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun togglePanel() {
         if (panel != null) {
