@@ -75,24 +75,24 @@ class FloatingService : Service() {
     private data class Leg(val minutes: Double, val km: Double)
 
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\n", " ").replace(Regex("\\s+"), " ")
+        val text = raw.replace("\n", " ").replace(Regex("\s+"), " ")
         // Quando o OCR também enxerga o painel flutuante, seus valores podem
         // contaminar a oferta seguinte. Priorize o trecho do cartão da Uber.
-        val uberCardStart = Regex("""Uber\\s*X|UberX|Exclusivo""", RegexOption.IGNORE_CASE).find(text)?.range?.first
+        val uberCardStart = Regex("""Uber\s*X|UberX|Exclusivo""", RegexOption.IGNORE_CASE).find(text)?.range?.first
         val cardText = if (uberCardStart != null) text.substring(uberCardStart) else text
-        val fareRegex = Regex("""R\\$\\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+        val fareRegex = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
         val fareMatch = fareRegex.findAll(cardText).firstOrNull { match ->
             !cardText.substring(match.range.last + 1).trimStart().startsWith("/km", ignoreCase = true)
         } ?: fareRegex.findAll(text).firstOrNull { match ->
             !text.substring(match.range.last + 1).trimStart().startsWith("/km", ignoreCase = true)
-        } ?: return "AGUARDANDO OFERTA VÁLIDA\\nNão consegui identificar o valor da corrida. Deixe o cartão inteiro visível."
+        } ?: return "AGUARDANDO OFERTA VÁLIDA\nNão consegui identificar o valor da corrida. Deixe o cartão inteiro visível."
         val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
             ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
 
         // Nota e etapas são lidas prioritariamente dentro do cartão, não do painel.
         val ratingPatterns = listOf(
-            Regex("""(?:★|☆|star)?\\s*([0-5][.,][0-9]{2})\\s*[（(]\\s*[0-9]{1,6}\\s*[）)]""", RegexOption.IGNORE_CASE),
-            Regex("""(?:★|☆|star)\\s*([0-5][.,][0-9]{2})""", RegexOption.IGNORE_CASE)
+            Regex("""(?:★|☆|star)?\s*([0-5][.,][0-9]{2})\s*[（(]\s*[0-9]{1,6}\s*[）)]""", RegexOption.IGNORE_CASE),
+            Regex("""(?:★|☆|star)\s*([0-5][.,][0-9]{2})""", RegexOption.IGNORE_CASE)
         )
         val ratingMatch = ratingPatterns.asSequence().mapNotNull { it.find(cardText) }.firstOrNull()
             ?: ratingPatterns.asSequence().mapNotNull { it.find(text) }.firstOrNull()
