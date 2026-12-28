@@ -41,7 +41,7 @@ class MainActivity : Activity() {
 
         val descricao = TextView(this).apply {
             text = """
-                Meta diária: R$ 300
+                Meta diária: R$ 500
                 Alvo mínimo: R$ 2,50 por km
                 Veículo: Onix 1.0
                 Consumo: 9 km/l
