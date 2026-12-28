@@ -21,6 +21,7 @@ import java.util.Locale
 class FloatingService : Service() {
     companion object {
         const val ACTION_OFFER_TEXT = "br.com.analisadorpro.motorista.OFFER_TEXT"
+        const val ACTION_HIDE_PANEL = "br.com.analisadorpro.motorista.HIDE_PANEL"
         const val EXTRA_OFFER_TEXT = "offer_text"
         private const val FUEL_PRICE = 4.45
         private const val CONSUMPTION_KM_L = 9.0
@@ -46,8 +47,10 @@ class FloatingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_OFFER_TEXT) updatePanel(analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()))
-        else updatePanel("Aguardando uma oferta da Uber ou 99...")
+        when (intent?.action) {
+            ACTION_OFFER_TEXT -> updatePanel(analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()))
+            ACTION_HIDE_PANEL -> hidePanel()
+        }
         return START_STICKY
     }
 
