@@ -65,8 +65,10 @@ class FloatingService : Service() {
 
     private fun analyzeOffer(raw: String): String {
         val text = raw.replace("\n", " ").replace(Regex("\s+"), " ")
-        val fareMatch = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE).find(text)
-            ?: return "AGUARDANDO OFERTA VÁLIDA\nNão consegui identificar o valor. Deixe o cartão da corrida inteiro visível."
+        val fareMatch = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+            .findAll(text).firstOrNull { match ->
+                !text.substring(match.range.last + 1).trimStart().startsWith("/km", ignoreCase = true)
+            } ?: return "AGUARDANDO OFERTA VÁLIDA\nNão consegui identificar o valor da corrida. Deixe o cartão inteiro visível."
         val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
             ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
 
