@@ -192,34 +192,67 @@ class FloatingService : Service() {
 
     private fun togglePanel() {
         if (panel != null) {
-            windowManager.removeView(panel); panel = null; return
+            hidePanel()
+        } else {
+            showPanel()
         }
+    }
+
+    private fun showPanel() {
+        if (panel != null) return
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(22, 18, 22, 18)
-            setBackgroundColor(Color.rgb(25, 35, 45))
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 12, 16, 12)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 35, 45))
+                cornerRadius = dp(14).toFloat()
+            }
         }
-        box.addView(TextView(this).apply { text = "ANALISADOR PRO"; textSize = 18f; setTextColor(Color.WHITE) })
+        box.addView(TextView(this).apply {
+            text = "ANALISADOR PRO"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+        })
         resultText = TextView(this).apply {
-            text = lastPanelMessage; textSize = 17f; setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER; setPadding(0, 18, 0, 18)
+            text = lastPanelMessage
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 10)
         }
         box.addView(resultText)
         box.addView(Button(this).apply {
             text = "FECHAR"
-            setOnClickListener { panel?.let { windowManager.removeView(it) }; panel = null }
+            setOnClickListener { hidePanel() }
         })
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            (resources.displayMetrics.widthPixels * 0.82).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.CENTER }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(90)
+        }
         panel = box
         windowManager.addView(box, params)
     }
 
+    private fun hidePanel() {
+        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        panel = null
+        resultText = null
+    }
+
     private fun updatePanel(message: String) {
         lastPanelMessage = message
-        Handler(mainLooper).post { resultText?.text = message }
+        Handler(mainLooper).post {
+            resultText?.text = message
+            if (message.startsWith("ACEITAR") || message.startsWith("RECUSAR")) {
+                showPanel()
+            }
+        }
     }
 
     override fun onDestroy() {
