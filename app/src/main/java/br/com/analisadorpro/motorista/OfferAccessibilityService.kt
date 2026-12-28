@@ -37,6 +37,7 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!getSharedPreferences("analisador_settings", MODE_PRIVATE).getBoolean("analyzer_enabled", false)) return
         if (event == null || Build.VERSION.SDK_INT < 30) return
         val pkg = event.packageName?.toString().orEmpty()
 
@@ -113,6 +114,10 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     private fun processPendingCapture() {
+        if (!getSharedPreferences("analisador_settings", MODE_PRIVATE).getBoolean("analyzer_enabled", false)) {
+            capturePending = false
+            return
+        }
         if (!capturePending || captureInProgress) return
         capturePending = false
         // Aguarda a interface da Uber terminar a transição para ler a oferta atual.
