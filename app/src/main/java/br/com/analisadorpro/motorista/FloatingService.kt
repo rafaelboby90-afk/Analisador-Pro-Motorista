@@ -317,11 +317,11 @@ class FloatingService : Service() {
             line.startsWith("Margem:")
         }
         detailsText?.text = if (summaryLines.isNotEmpty()) {
-            summaryLines.joinToString("\\n")
+            summaryLines.joinToString("\n")
         } else if (isAccept || isDecline) {
             "Aguardando os dados da oferta."
         } else {
-            lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\\n").ifBlank { message }
+            lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\n").ifBlank { message }
         }
     }
 
