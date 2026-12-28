@@ -19,6 +19,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 class OfferAccessibilityService : AccessibilityService() {
     private var lastCaptureAt = 0L
     private var captureInProgress = false
+    private var capturePending = false
     private var offerWasVisible = false
     private val handler = Handler(Looper.getMainLooper())
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -46,7 +47,8 @@ class OfferAccessibilityService : AccessibilityService() {
 
         handler.removeCallbacks(hideOfferRunnable)
         val now = System.currentTimeMillis()
-        if (captureInProgress || now - lastCaptureAt < 1200) return
+        if (now - lastCaptureAt < 300) return
+        if (captureInProgress) { capturePending = true; return }
         lastCaptureAt = now
 
         val parts = mutableListOf<String>()
@@ -80,18 +82,27 @@ class OfferAccessibilityService : AccessibilityService() {
                         .addOnCompleteListener {
                             bitmap.recycle()
                             captureInProgress = false
+                            processPendingCapture()
                         }
                 } catch (_: Exception) {
                     captureInProgress = false
                     scheduleHideIfNeeded()
+                    processPendingCapture()
                 }
             }
 
             override fun onFailure(errorCode: Int) {
                 captureInProgress = false
                 scheduleHideIfNeeded()
+                processPendingCapture()
             }
         })
+    }
+
+    private fun processPendingCapture() {
+        if (!capturePending || captureInProgress) return
+        capturePending = false
+        handler.post { onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) }
     }
 
     private fun isRideOffer(text: String): Boolean {
