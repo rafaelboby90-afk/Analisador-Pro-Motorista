@@ -1,45 +1,89 @@
 package br.com.analisadorpro.motorista
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityService.TakeScreenshotCallback
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.hardware.HardwareBuffer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class OfferAccessibilityService : AccessibilityService() {
     private var lastText = ""
-    private var lastSentAt = 0L
+    private var lastCaptureAt = 0L
+    private var captureInProgress = false
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        sendToPanel("ACESSIBILIDADE CONECTADA. Aguardando eventos da Uber ou 99...")
+        sendToPanel("ACESSIBILIDADE CONECTADA. Aguardando oferta para capturar a tela...")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
+        if (event == null || Build.VERSION.SDK_INT < 30) return
         val pkg = event.packageName?.toString().orEmpty()
-        val isTarget = pkg.contains("uber", true) ||
-            pkg.contains("99", true) ||
-            pkg.contains("taxi", true)
-        if (!isTarget) return
-
+        if (!(pkg.contains("uber", true) || pkg.contains("99", true))) return
         val now = System.currentTimeMillis()
-        if (now - lastSentAt < 350) return
+        if (captureInProgress || now - lastCaptureAt < 1200) return
+        lastCaptureAt = now
 
         val parts = mutableListOf<String>()
-        event.text.forEach { value -> if (!value.isNullOrBlank()) parts.add(value.toString()) }
+        event.text.forEach { if (!it.isNullOrBlank()) parts.add(it.toString()) }
         try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
-
-        val screenText = parts.distinct().joinToString(" ").replace(Regex("\\s+"), " ").trim()
-        val diagnostic = if (screenText.isBlank()) {
-            "EVENTO RECEBIDO: $pkg. O Android não disponibilizou os textos desta tela."
-        } else {
-            "TELA $pkg: $screenText"
+        val treeText = parts.distinct().joinToString(" ").trim()
+        if (treeText.length > 25) {
+            sendToPanel("TEXTO ACESSÍVEL: $treeText")
+            return
         }
-        if (diagnostic == lastText) return
-        lastText = diagnostic
-        lastSentAt = now
-        sendToPanel(diagnostic)
+
+        captureInProgress = true
+        sendToPanel("Uber/99 detectada. Capturando a tela para leitura OCR...")
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(result: ScreenshotResult) {
+                try {
+                    val buffer: HardwareBuffer = result.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
+                    buffer.close()
+                    if (bitmap == null) {
+                        captureInProgress = false
+                        sendToPanel("Captura recebida, mas não foi possível converter a imagem.")
+                        return
+                    }
+                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                        .addOnSuccessListener { visionText ->
+                            val text = visionText.text.trim()
+                            if (text.isNotBlank() && text != lastText) {
+                                lastText = text
+                                sendToPanel("OCR DA TELA: $text")
+                            } else if (text.isBlank()) {
+                                sendToPanel("Captura realizada, mas o OCR não encontrou texto nesta tela.")
+                            }
+                        }
+                        .addOnFailureListener { e -> sendToPanel("Falha no OCR: ${e.localizedMessage ?: "erro desconhecido"}") }
+                        .addOnCompleteListener {
+                            bitmap.recycle()
+                            captureInProgress = false
+                        }
+                } catch (e: Exception) {
+                    captureInProgress = false
+                    sendToPanel("Erro ao processar captura: ${e.localizedMessage ?: "erro"}")
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                captureInProgress = false
+                sendToPanel("Android bloqueou a captura de tela (código $errorCode).")
+            }
+        })
     }
 
     private fun sendToPanel(text: String) {
@@ -55,7 +99,7 @@ class OfferAccessibilityService : AccessibilityService() {
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
-        if (node == null || depth > 22 || out.size > 300) return
+        if (node == null || depth > 20 || out.size > 200) return
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
         node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
         for (i in 0 until node.childCount) {
