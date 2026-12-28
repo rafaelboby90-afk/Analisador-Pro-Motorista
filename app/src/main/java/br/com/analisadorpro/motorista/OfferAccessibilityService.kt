@@ -42,9 +42,9 @@ class OfferAccessibilityService : AccessibilityService() {
         val treeText = parts.distinct().joinToString(" ").trim()
         // A árvore pode conter apenas notificações, como o aviso de bateria.
         // Só usamos esse texto se ele trouxer a taxa R$/km da oferta.
-        val hasRate = Regex("""R\$\s*[0-9]{1,2}(?:[.,][0-9]{1,2})?\s*/\s*km""", RegexOption.IGNORE_CASE)
-            .containsMatchIn(treeText)
-        if (hasRate) {
+        val hasFare = Regex("""R\$\s*[0-9]{1,4}(?:[.,][0-9]{1,2})?""", RegexOption.IGNORE_CASE).containsMatchIn(treeText)
+        val hasTwoDistanceTimePairs = Regex("""[0-9]{1,3}(?:[.,][0-9]+)?\s*min(?:utos?)?\s*[•·|,( -]+\s*[0-9]+(?:[.,][0-9]+)?\s*km""", RegexOption.IGNORE_CASE).findAll(treeText).count() >= 2
+        if (hasFare && hasTwoDistanceTimePairs) {
             sendToPanel(treeText)
             return
         }
