@@ -128,7 +128,7 @@ class FloatingService : Service() {
             "Corrida: ${brl(fare)}\n" +
             "Distância: ${number(totalKm)} km • ${number(totalMinutes)} min\n" +
             "Lucro líquido: ${brl(net)}\n" +
-            "Margem: ${number(profitMargin)}%\\n" +
+            "Margem: ${number(profitMargin)}%\n" +
             "Nota do passageiro: ${passengerRating?.let { number(it) } ?: "Não identificada"}"
     }
 
