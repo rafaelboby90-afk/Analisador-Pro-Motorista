@@ -21,6 +21,7 @@ class OfferAccessibilityService : AccessibilityService() {
     private var captureInProgress = false
     private var capturePending = false
     private var offerWasVisible = false
+    private var latestTreeText = ""
     private val handler = Handler(Looper.getMainLooper())
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
@@ -61,7 +62,9 @@ class OfferAccessibilityService : AccessibilityService() {
         val treeText = parts.distinct().joinToString(" ").trim()
 
         if (isRideOffer(treeText)) {
-            showOffer(treeText)
+            latestTreeText = treeText
+            // A árvore de acessibilidade pode omitir a nota; complemente com OCR da tela atual.
+            startFreshScreenshot()
             return
         }
 
@@ -82,7 +85,8 @@ class OfferAccessibilityService : AccessibilityService() {
                             val text = visionText.text.trim()
                             // Se chegou um evento mais novo durante o OCR, descarte esta imagem antiga.
                             if (!capturePending) {
-                                if (isRideOffer(text)) showOffer(text) else scheduleHideIfNeeded()
+                                val combined = listOf(latestTreeText, text).filter { it.isNotBlank() }.joinToString(" ")
+                                if (isRideOffer(combined)) showOffer(combined) else scheduleHideIfNeeded()
                             }
                         }
                         .addOnFailureListener {
@@ -123,7 +127,8 @@ class OfferAccessibilityService : AccessibilityService() {
             try { collectText(root, parts, 0) } catch (_: Exception) { }
             val text = parts.distinct().joinToString(" ").trim()
             if (isRideOffer(text)) {
-                showOffer(text)
+                latestTreeText = text
+                startFreshScreenshot()
             } else {
                 // A árvore pode não expor o cartão; faça OCR de uma captura nova,
                 // nunca reutilize a imagem da oferta anterior.
@@ -155,7 +160,8 @@ class OfferAccessibilityService : AccessibilityService() {
                         .addOnSuccessListener { visionText ->
                             if (!capturePending) {
                                 val text = visionText.text.trim()
-                                if (isRideOffer(text)) showOffer(text) else scheduleHideIfNeeded()
+                                val combined = listOf(latestTreeText, text).filter { it.isNotBlank() }.joinToString(" ")
+                                if (isRideOffer(combined)) showOffer(combined) else scheduleHideIfNeeded()
                             }
                         }
                         .addOnFailureListener { if (!capturePending) scheduleHideIfNeeded() }
