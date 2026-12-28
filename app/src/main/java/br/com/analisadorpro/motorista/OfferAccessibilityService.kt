@@ -46,9 +46,13 @@ class OfferAccessibilityService : AccessibilityService() {
         }
 
         handler.removeCallbacks(hideOfferRunnable)
+        // Enquanto uma captura/OCR está em andamento, não descarte o evento mais recente.
+        if (captureInProgress) {
+            capturePending = true
+            return
+        }
         val now = System.currentTimeMillis()
-        if (now - lastCaptureAt < 300) return
-        if (captureInProgress) { capturePending = true; return }
+        if (now - lastCaptureAt < 180) return
         lastCaptureAt = now
 
         val parts = mutableListOf<String>()
@@ -76,9 +80,14 @@ class OfferAccessibilityService : AccessibilityService() {
                     recognizer.process(InputImage.fromBitmap(bitmap, 0))
                         .addOnSuccessListener { visionText ->
                             val text = visionText.text.trim()
-                            if (isRideOffer(text)) showOffer(text) else scheduleHideIfNeeded()
+                            // Se chegou um evento mais novo durante o OCR, descarte esta imagem antiga.
+                            if (!capturePending) {
+                                if (isRideOffer(text)) showOffer(text) else scheduleHideIfNeeded()
+                            }
                         }
-                        .addOnFailureListener { scheduleHideIfNeeded() }
+                        .addOnFailureListener {
+                            if (!capturePending) scheduleHideIfNeeded()
+                        }
                         .addOnCompleteListener {
                             bitmap.recycle()
                             captureInProgress = false
@@ -102,14 +111,72 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun processPendingCapture() {
         if (!capturePending || captureInProgress) return
         capturePending = false
-        handler.post {
-            val pkg = rootInActiveWindow?.packageName?.toString().orEmpty()
-            if (!pkg.contains("uber", true)) return@post
+        // Aguarda a interface da Uber terminar a transição para ler a oferta atual.
+        handler.postDelayed({
+            val root = rootInActiveWindow
+            val pkg = root?.packageName?.toString().orEmpty()
+            if (!pkg.contains("uber", true)) {
+                scheduleHideIfNeeded()
+                return@postDelayed
+            }
             val parts = mutableListOf<String>()
-            try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
+            try { collectText(root, parts, 0) } catch (_: Exception) { }
             val text = parts.distinct().joinToString(" ").trim()
-            if (isRideOffer(text)) showOffer(text)
+            if (isRideOffer(text)) {
+                showOffer(text)
+            } else {
+                // A árvore pode não expor o cartão; faça OCR de uma captura nova,
+                // nunca reutilize a imagem da oferta anterior.
+                startFreshScreenshot()
+            }
+        }, 100)
+    }
+
+    private fun startFreshScreenshot() {
+        if (captureInProgress) {
+            capturePending = true
+            return
         }
+        captureInProgress = true
+        lastCaptureAt = System.currentTimeMillis()
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(result: ScreenshotResult) {
+                try {
+                    val buffer = result.hardwareBuffer
+                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
+                    buffer.close()
+                    if (bitmap == null) {
+                        captureInProgress = false
+                        scheduleHideIfNeeded()
+                        processPendingCapture()
+                        return
+                    }
+                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                        .addOnSuccessListener { visionText ->
+                            if (!capturePending) {
+                                val text = visionText.text.trim()
+                                if (isRideOffer(text)) showOffer(text) else scheduleHideIfNeeded()
+                            }
+                        }
+                        .addOnFailureListener { if (!capturePending) scheduleHideIfNeeded() }
+                        .addOnCompleteListener {
+                            bitmap.recycle()
+                            captureInProgress = false
+                            processPendingCapture()
+                        }
+                } catch (_: Exception) {
+                    captureInProgress = false
+                    scheduleHideIfNeeded()
+                    processPendingCapture()
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                captureInProgress = false
+                scheduleHideIfNeeded()
+                processPendingCapture()
+            }
+        })
     }
 
     private fun isRideOffer(text: String): Boolean {
