@@ -22,6 +22,8 @@ class OfferAccessibilityService : AccessibilityService() {
     private var capturePending = false
     private var offerWasVisible = false
     private var latestTreeText = ""
+    // Guarda o evento recente da Uber mesmo quando outra aplicação fica como janela ativa.
+    private var lastUberEventAt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
@@ -42,7 +44,8 @@ class OfferAccessibilityService : AccessibilityService() {
 
         val root = rootInActiveWindow
         val activePackage = root?.packageName?.toString().orEmpty()
-        if (!activePackage.contains("uber", true)) {
+        val recentUberEvent = System.currentTimeMillis() - lastUberEventAt < 3000L
+        if (!activePackage.contains("uber", true) && !recentUberEvent) {
             scheduleHideIfNeeded()
             return@Runnable
         }
@@ -53,11 +56,14 @@ class OfferAccessibilityService : AccessibilityService() {
         }
 
         val parts = mutableListOf<String>()
-        try { collectText(root, parts, 0) } catch (_: Exception) { }
+        if (activePackage.contains("uber", true)) {
+            try { collectText(root, parts, 0) } catch (_: Exception) { }
+        }
         val currentText = parts.distinct().joinToString(" ").trim()
+        // Nunca misture a árvore de outro aplicativo com a oferta atual.
         latestTreeText = currentText
 
-        if (isRideOffer(currentText)) {
+        if (activePackage.contains("uber", true) && isRideOffer(currentText)) {
             showOffer(currentText)
             return@Runnable
         }
@@ -71,8 +77,15 @@ class OfferAccessibilityService : AccessibilityService() {
         if (!getSharedPreferences("analisador_settings", MODE_PRIVATE).getBoolean("analyzer_enabled", false)) return
         if (event == null || Build.VERSION.SDK_INT < 30) return
 
-        // Eventos de janela do próprio painel também chegam aqui. Em vez de ocultar
-        // imediatamente, verificamos a janela que está realmente em primeiro plano.
+        val eventPackage = event.packageName?.toString().orEmpty()
+        if (eventPackage.contains("uber", true)) {
+            lastUberEventAt = System.currentTimeMillis()
+        }
+        val recentUberEvent = System.currentTimeMillis() - lastUberEventAt < 3000L
+        // A Uber pode exibir a oferta sobre outro app; nesse caso o root ativo
+        // deixa de ser da Uber, mas o evento original continua sendo dela.
+        if (!eventPackage.contains("uber", true) && !recentUberEvent) return
+
         handler.removeCallbacks(hideOfferRunnable)
         handler.removeCallbacks(scanCurrentOfferRunnable)
         handler.postDelayed(scanCurrentOfferRunnable, 280)
@@ -89,21 +102,19 @@ class OfferAccessibilityService : AccessibilityService() {
         handler.postDelayed({
             val root = rootInActiveWindow
             val pkg = root?.packageName?.toString().orEmpty()
-            if (!pkg.contains("uber", true)) {
+            val recentUberEvent = System.currentTimeMillis() - lastUberEventAt < 3000L
+            if (!pkg.contains("uber", true) && !recentUberEvent) {
                 scheduleHideIfNeeded()
                 return@postDelayed
             }
             val parts = mutableListOf<String>()
-            try { collectText(root, parts, 0) } catch (_: Exception) { }
-            val text = parts.distinct().joinToString(" ").trim()
-            if (isRideOffer(text)) {
-                latestTreeText = text
-                startFreshScreenshot()
-            } else {
-                // A árvore pode não expor o cartão; faça OCR de uma captura nova,
-                // nunca reutilize a imagem da oferta anterior.
-                startFreshScreenshot()
+            if (pkg.contains("uber", true)) {
+                try { collectText(root, parts, 0) } catch (_: Exception) { }
             }
+            latestTreeText = parts.distinct().joinToString(" ").trim()
+            // Mesmo com outra aplicação em primeiro plano, captura a tela onde
+            // a oferta da Uber foi exibida por cima.
+            startFreshScreenshot()
         }, 100)
     }
 
