@@ -75,7 +75,7 @@ class FloatingService : Service() {
     private data class Leg(val minutes: Double, val km: Double)
 
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\n", " ").replace(Regex("\s+"), " ")
+        val text = raw.replace("\n", " ").replace(Regex("\\s+"), " ")
         // Quando o OCR também enxerga o painel flutuante, seus valores podem
         // contaminar a oferta seguinte. Priorize o trecho do cartão da Uber.
         val uberCardStart = Regex("""Uber\s*X|UberX|Exclusivo""", RegexOption.IGNORE_CASE).find(text)?.range?.first
