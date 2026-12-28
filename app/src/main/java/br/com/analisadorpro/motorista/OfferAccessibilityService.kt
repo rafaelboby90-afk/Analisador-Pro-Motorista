@@ -197,7 +197,7 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun scheduleHideIfNeeded() {
         if (offerWasVisible) {
             handler.removeCallbacks(hideOfferRunnable)
-            handler.postDelayed(hideOfferRunnable, 1800)
+            handler.postDelayed(hideOfferRunnable, 10000)
         }
     }
 
