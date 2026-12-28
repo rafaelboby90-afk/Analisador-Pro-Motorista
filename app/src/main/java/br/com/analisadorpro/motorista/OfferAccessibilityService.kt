@@ -102,7 +102,14 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun processPendingCapture() {
         if (!capturePending || captureInProgress) return
         capturePending = false
-        handler.post { onAccessibilityEvent(AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) }
+        handler.post {
+            val pkg = rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (!pkg.contains("uber", true)) return@post
+            val parts = mutableListOf<String>()
+            try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
+            val text = parts.distinct().joinToString(" ").trim()
+            if (isRideOffer(text)) showOffer(text)
+        }
     }
 
     private fun isRideOffer(text: String): Boolean {
