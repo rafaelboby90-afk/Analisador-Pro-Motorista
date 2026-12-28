@@ -310,7 +310,19 @@ class FloatingService : Service() {
                 else -> Color.WHITE
             })
         }
-        detailsText?.text = if (isAccept || isDecline) lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\n") else lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\n").ifBlank { message }
+        val summaryLines = lines.drop(1).map { it.trim() }.filter { line ->
+            line.startsWith("Corrida:") ||
+            line.startsWith("Distância:") ||
+            line.startsWith("Lucro líquido:") ||
+            line.startsWith("Margem:")
+        }
+        detailsText?.text = if (summaryLines.isNotEmpty()) {
+            summaryLines.joinToString("\\n")
+        } else if (isAccept || isDecline) {
+            "Aguardando os dados da oferta."
+        } else {
+            lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\\n").ifBlank { message }
+        }
     }
 
     override fun onDestroy() {
