@@ -14,6 +14,8 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("analisador_settings", MODE_PRIVATE) }
+    private var toggleButton: Button? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
@@ -35,10 +37,20 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 28, 0, 28)
         })
-        root.addView(Button(this).apply {
-            text = "CONFIGURAR E ATIVAR"
-            setOnClickListener { continueSetup() }
-        }, LinearLayout.LayoutParams(-1, -2))
+        toggleButton = Button(this).apply {
+            setOnClickListener {
+                if (prefs.getBoolean("analyzer_enabled", false)) {
+                    prefs.edit().putBoolean("analyzer_enabled", false).apply()
+                    stopService(Intent(this@MainActivity, FloatingService::class.java))
+                    Toast.makeText(this@MainActivity, "Analisador desativado.", Toast.LENGTH_SHORT).show()
+                    updateToggleButton()
+                } else {
+                    continueSetup()
+                }
+            }
+        }
+        root.addView(toggleButton, LinearLayout.LayoutParams(-1, -2))
+        updateToggleButton()
         root.addView(TextView(this).apply {
             text = "\nNão aceitamos nem recusamos corridas automaticamente."
             textSize = 13f
@@ -50,7 +62,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (Settings.canDrawOverlays(this) && isAccessibilityEnabled()) startAnalyzer()
+        updateToggleButton()
+        if (prefs.getBoolean("analyzer_enabled", false) &&
+            Settings.canDrawOverlays(this) && isAccessibilityEnabled()) startAnalyzer()
+    }
+
+    private fun updateToggleButton() {
+        toggleButton?.text = if (prefs.getBoolean("analyzer_enabled", false)) "DESATIVAR ANALISADOR" else "CONFIGURAR E ATIVAR"
     }
 
     private fun continueSetup() {
@@ -74,6 +92,8 @@ class MainActivity : Activity() {
     }
 
     private fun startAnalyzer() {
+        prefs.edit().putBoolean("analyzer_enabled", true).apply()
+        updateToggleButton()
         val intent = Intent(this, FloatingService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         Toast.makeText(this, "Analisador ativado. Abra Uber ou 99.", Toast.LENGTH_SHORT).show()
