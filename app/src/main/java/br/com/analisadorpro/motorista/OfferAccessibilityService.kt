@@ -36,84 +36,46 @@ class OfferAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
     }
 
+    private val scanCurrentOfferRunnable = Runnable {
+        if (!getSharedPreferences("analisador_settings", MODE_PRIVATE).getBoolean("analyzer_enabled", false)) return@Runnable
+        if (Build.VERSION.SDK_INT < 30) return@Runnable
+
+        val root = rootInActiveWindow
+        val activePackage = root?.packageName?.toString().orEmpty()
+        if (!activePackage.contains("uber", true)) {
+            scheduleHideIfNeeded()
+            return@Runnable
+        }
+
+        if (captureInProgress) {
+            capturePending = true
+            return@Runnable
+        }
+
+        val parts = mutableListOf<String>()
+        try { collectText(root, parts, 0) } catch (_: Exception) { }
+        val currentText = parts.distinct().joinToString(" ").trim()
+        latestTreeText = currentText
+
+        if (isRideOffer(currentText)) {
+            showOffer(currentText)
+            return@Runnable
+        }
+
+        // A tela atual da Uber pode não expor todos os textos na árvore acessível.
+        // Fazemos OCR de uma captura nova, sem reaproveitar texto da oferta anterior.
+        startFreshScreenshot()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!getSharedPreferences("analisador_settings", MODE_PRIVATE).getBoolean("analyzer_enabled", false)) return
         if (event == null || Build.VERSION.SDK_INT < 30) return
-        val pkg = event.packageName?.toString().orEmpty()
 
-        // O painel só acompanha ofertas dentro do aplicativo Uber.
-        if (!pkg.contains("uber", true)) {
-            scheduleHideIfNeeded()
-            return
-        }
-
+        // Eventos de janela do próprio painel também chegam aqui. Em vez de ocultar
+        // imediatamente, verificamos a janela que está realmente em primeiro plano.
         handler.removeCallbacks(hideOfferRunnable)
-        // Enquanto uma captura/OCR está em andamento, não descarte o evento mais recente.
-        if (captureInProgress) {
-            capturePending = true
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (now - lastCaptureAt < 180) return
-        lastCaptureAt = now
-
-        // Nunca misture texto de uma oferta anterior com a oferta atual.
-        latestTreeText = ""
-        val parts = mutableListOf<String>()
-        event.text.forEach { if (!it.isNullOrBlank()) parts.add(it.toString()) }
-        try { collectText(rootInActiveWindow, parts, 0) } catch (_: Exception) { }
-        val treeText = parts.distinct().joinToString(" ").trim()
-
-        if (isRideOffer(treeText)) {
-            latestTreeText = treeText
-            // A árvore já contém valor, embarque e viagem: mostre a análise imediatamente.
-            // Não dependa do OCR para abrir o painel, pois o OCR pode falhar ou atrasar.
-            showOffer(treeText)
-            return
-        }
-
-        captureInProgress = true
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-            override fun onSuccess(result: ScreenshotResult) {
-                try {
-                    val buffer: HardwareBuffer = result.hardwareBuffer
-                    val bitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace ?: ColorSpace.get(ColorSpace.Named.SRGB))
-                    buffer.close()
-                    if (bitmap == null) {
-                        captureInProgress = false
-                        scheduleHideIfNeeded()
-                        return
-                    }
-                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                        .addOnSuccessListener { visionText ->
-                            val text = visionText.text.trim()
-                            // Se chegou um evento mais novo durante o OCR, descarte esta imagem antiga.
-                            if (!capturePending) {
-                                val combined = listOf(latestTreeText, text).filter { it.isNotBlank() }.joinToString(" ")
-                                if (isRideOffer(combined)) showOffer(combined) else scheduleHideIfNeeded()
-                            }
-                        }
-                        .addOnFailureListener {
-                            if (!capturePending) scheduleHideIfNeeded()
-                        }
-                        .addOnCompleteListener {
-                            bitmap.recycle()
-                            captureInProgress = false
-                            processPendingCapture()
-                        }
-                } catch (_: Exception) {
-                    captureInProgress = false
-                    scheduleHideIfNeeded()
-                    processPendingCapture()
-                }
-            }
-
-            override fun onFailure(errorCode: Int) {
-                captureInProgress = false
-                scheduleHideIfNeeded()
-                processPendingCapture()
-            }
-        })
+        handler.removeCallbacks(scanCurrentOfferRunnable)
+        handler.postDelayed(scanCurrentOfferRunnable, 280)
     }
 
     private fun processPendingCapture() {
