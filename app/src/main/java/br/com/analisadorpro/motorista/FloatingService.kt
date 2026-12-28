@@ -18,7 +18,12 @@ class FloatingService : Service() {
     companion object {
         const val ACTION_OFFER_TEXT = "br.com.analisadorpro.motorista.OFFER_TEXT"
         const val EXTRA_OFFER_TEXT = "offer_text"
-        private const val MINIMUM_PER_KM = 2.50
+        private const val FUEL_PRICE = 4.45
+        private const val CONSUMPTION_KM_L = 9.0
+        private const val WEEKLY_RENT = 850.0
+        private const val WORK_DAYS_PER_WEEK = 5.0
+        private const val HOURS_PER_DAY = 10.0
+        private const val DAILY_NET_TARGET = 500.0
     }
 
     private lateinit var windowManager: WindowManager
@@ -37,11 +42,8 @@ class FloatingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_OFFER_TEXT) {
-            val raw = intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()
-            updatePanel(analyzeOffer(raw))
-        } else {
-            updatePanel("Aguardando uma oferta da Uber ou 99...")
-        }
+            updatePanel(analyzeOffer(intent.getStringExtra(EXTRA_OFFER_TEXT).orEmpty()))
+        } else updatePanel("Aguardando oferta da Uber ou 99...")
         return START_STICKY
     }
 
@@ -60,13 +62,41 @@ class FloatingService : Service() {
     }
 
     private fun analyzeOffer(raw: String): String {
-        val text = raw.replace("\\s+".toRegex(), " ").replace(',', '.')
-        // Só considera a taxa por quilômetro explicitamente exibida no cartão da oferta.
-        val rateRegex = Regex("(?:est\\.?\\s*de\\s*)?R\\$\\s*([0-9]{1,2}(?:\\.[0-9]{1,2})?)\\s*/\\s*km", RegexOption.IGNORE_CASE)
-        val rate = rateRegex.find(text)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-            ?: return "NÃO FOI POSSÍVEL ANALISAR"
-        return if (rate >= MINIMUM_PER_KM) "ACEITAR" else "RECUSAR"
+        val text = raw.replace("\n", " ").replace(Regex("\\s+"), " ")
+        val fare = Regex("""R\$\s*([0-9]{1,4}(?:[.,][0-9]{2})?)""", RegexOption.IGNORE_CASE)
+            .find(text)?.groupValues?.getOrNull(1)?.replace(",", ".")?.toDoubleOrNull()
+            ?: return "NÃO FOI POSSÍVEL ANALISAR\nNão identifiquei o valor da oferta."
+        val legs = Regex("""([0-9]{1,3})\s*min(?:utos?)?\s*[•·-]\s*([0-9]+(?:[.,][0-9]+)?)\s*km""", RegexOption.IGNORE_CASE)
+            .findAll(text).map { Pair(it.groupValues[1].toDouble(), it.groupValues[2].replace(",", ".").toDouble()) }.toList()
+        if (legs.size < 2) return "NÃO FOI POSSÍVEL ANALISAR\nValor: @@{brl(fare)}\nNão identifiquei tempo e distância de embarque e viagem. Mantenha o cartão inteiro visível."
+        val pickupMin = legs[0].first
+        val pickupKm = legs[0].second
+        val tripMin = legs[1].first
+        val tripKm = legs[1].second
+        val minutes = pickupMin + tripMin
+        val km = pickupKm + tripKm
+        if (minutes <= 0 || km <= 0) return "NÃO FOI POSSÍVEL ANALISAR\nTempo ou distância inválidos."
+        val fuelCost = km * (FUEL_PRICE / CONSUMPTION_KM_L)
+        val rentShare = (WEEKLY_RENT / WORK_DAYS_PER_WEEK / HOURS_PER_DAY) * (minutes / 60.0)
+        val net = fare - fuelCost - rentShare
+        val netHour = net / (minutes / 60.0)
+        val grossHour = fare / (minutes / 60.0)
+        val rateKm = fare / km
+        val accept = net > 0 && netHour >= DAILY_NET_TARGET / HOURS_PER_DAY
+        val decision = if (accept) "ACEITAR" else "RECUSAR"
+        val reason = if (accept) "A corrida atinge sua meta líquida por hora." else "A corrida fica abaixo da meta líquida de R$ 50,00 por hora."
+        return "$decision\nRecebimento: @@{brl(fare)}\n" +
+            "Embarque: @@{fmt(pickupMin)} min • @@{fmt(pickupKm)} km\n" +
+            "Viagem: @@{fmt(tripMin)} min • @@{fmt(tripKm)} km\n" +
+            "Total: @@{fmt(minutes)} min • @@{fmt(km)} km\n" +
+            "Bruto por hora: @@{brl(grossHour)}\n" +
+            "Combustível: -@@{brl(fuelCost)}\nAluguel rateado: -@@{brl(rentShare)}\n" +
+            "Líquido estimado: @@{brl(net)}\nLíquido por hora: @@{brl(netHour)}\n" +
+            "Receita por km total: @@{brl(rateKm)}\n$reason"
     }
+
+    private fun brl(value: Double): String = "R$ " + String.format(Locale("pt", "BR"), "%.2f", value)
+    private fun fmt(value: Double): String = String.format(Locale("pt", "BR"), "%.1f", value)
 
     private fun showBubble() {
         val b = TextView(this).apply {
