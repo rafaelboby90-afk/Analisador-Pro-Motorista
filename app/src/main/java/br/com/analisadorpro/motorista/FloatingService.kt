@@ -116,7 +116,39 @@ class FloatingService : Service() {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader!!.surface, null, captureHandler
             )
-            captureHandler?.post(captureRunnable)
+            imageReader?.setOnImageAvailableListener({ reader ->
+                val image = try { reader.acquireLatestImage() } catch (_: Exception) { null }
+                if (image != null) {
+                    if (processing) {
+                        image.close()
+                    } else {
+                        processing = true
+                        val bitmap = imageToBitmap(image)
+                        image.close()
+                        if (bitmap == null) {
+                            processing = false
+                            updatePanel("Captura ativa, mas não consegui converter a imagem.")
+                        } else {
+                            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                                .addOnSuccessListener { visionText ->
+                                    val parsed = analyzeOffer(visionText.text)
+                                    if (parsed.isNotBlank()) {
+                                        lastAnalysis = parsed
+                                        updatePanel(parsed)
+                                    } else {
+                                        updatePanel("Captura ativa. Aguardando identificar valor e distância da oferta.")
+                                    }
+                                }
+                                .addOnFailureListener { updatePanel("Falha no reconhecimento do texto. Mantenha a oferta aberta.") }
+                                .addOnCompleteListener {
+                                    bitmap.recycle()
+                                    processing = false
+                                }
+                        }
+                    }
+                }
+            }, captureHandler)
+            updatePanel("Captura contínua ativada. Abra Uber ou 99 e mantenha a oferta visível.")
             updatePanel("Lendo a tela. Abra Uber ou 99 e aguarde uma oferta.\nA leitura pode falhar se o app ocultar a captura.")
         } catch (e: Exception) {
             updatePanel("Não foi possível iniciar a captura: ${e.message}")
