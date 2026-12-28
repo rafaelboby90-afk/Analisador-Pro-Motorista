@@ -37,6 +37,7 @@ class FloatingService : Service() {
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
     private var verdictText: TextView? = null
+    private var ratingText: TextView? = null
     private var detailsText: TextView? = null
     private val channelId = "analisador_overlay"
     private var lastPanelMessage = "Aguardando uma oferta da Uber ou 99..."
@@ -82,6 +83,9 @@ class FloatingService : Service() {
         val fare = fareMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
             ?: return "NÃO FOI POSSÍVEL LER O VALOR DA OFERTA"
 
+        val ratingMatch = Regex("""([0-5][.,][0-9]{2})\s*\(\s*[0-9]+\s*\)""").find(text)
+        val passengerRating = ratingMatch?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull()
+
         val patterns = listOf(
             Regex("""([0-9]{1,3}(?:[.,][0-9]+)?)\s*min(?:utos?)?\s*[•·|,( -]+\s*([0-9]+(?:[.,][0-9]+)?)\s*km""", RegexOption.IGNORE_CASE),
             Regex("""([0-9]+(?:[.,][0-9]+)?)\s*km\s*[•·|,( -]+\s*([0-9]{1,3}(?:[.,][0-9]+)?)\s*min(?:utos?)?""", RegexOption.IGNORE_CASE)
@@ -124,7 +128,8 @@ class FloatingService : Service() {
             "Corrida: ${brl(fare)}\n" +
             "Distância: ${number(totalKm)} km • ${number(totalMinutes)} min\n" +
             "Lucro líquido: ${brl(net)}\n" +
-            "Margem: ${number(profitMargin)}%"
+            "Margem: ${number(profitMargin)}%\\n" +
+            "Nota do passageiro: ${passengerRating?.let { number(it) } ?: "Não identificada"}"
     }
 
     private fun brl(value: Double): String = "R$ " + String.format(Locale("pt", "BR"), "%.2f", value)
@@ -224,6 +229,13 @@ class FloatingService : Service() {
             setPadding(0, dp(12), 0, dp(8))
         }
         box.addView(verdictText)
+        ratingText = TextView(this).apply {
+            textSize = 19f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        box.addView(ratingText)
         detailsText = TextView(this).apply {
             textSize = 17f
             setTextColor(Color.WHITE)
@@ -255,6 +267,7 @@ class FloatingService : Service() {
         panel?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         panel = null
         verdictText = null
+        ratingText = null
         detailsText = null
     }
 
@@ -286,7 +299,18 @@ class FloatingService : Service() {
             })
             textSize = if (isAccept || isDecline) 32f else 21f
         }
-        detailsText?.text = if (isAccept || isDecline) lines.drop(1).joinToString("\n") else lines.drop(1).joinToString("\n").ifBlank { message }
+        val ratingLine = lines.firstOrNull { it.startsWith("Nota do passageiro:") }.orEmpty()
+        val ratingValue = Regex("""([0-5][.,][0-9]{2})""").find(ratingLine)?.groupValues?.get(1)?.replace(",", ".")?.toDoubleOrNull()
+        ratingText?.apply {
+            text = if (ratingValue != null) "NOTA DO PASSAGEIRO  ${String.format(Locale("pt", "BR"), "%.2f", ratingValue)}" else "NOTA DO PASSAGEIRO  Não identificada"
+            setTextColor(when {
+                ratingValue == null -> Color.LTGRAY
+                ratingValue < 4.80 -> Color.rgb(255, 75, 75)
+                ratingValue > 4.80 -> Color.rgb(40, 220, 110)
+                else -> Color.WHITE
+            })
+        }
+        detailsText?.text = if (isAccept || isDecline) lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\n") else lines.drop(1).filterNot { it.startsWith("Nota do passageiro:") }.joinToString("\n").ifBlank { message }
     }
 
     override fun onDestroy() {
