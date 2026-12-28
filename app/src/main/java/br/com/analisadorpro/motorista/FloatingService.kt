@@ -28,7 +28,8 @@ class FloatingService : Service() {
         private const val WEEKLY_RENT = 850.0
         private const val WORK_DAYS_PER_WEEK = 5.0
         private const val HOURS_PER_DAY = 10.0
-        private const val DAILY_NET_TARGET = 500.0
+        private const val IDEAL_PROFIT_MARGIN = 50.0
+        private const val MIN_ACCEPTABLE_MARGIN = 40.0
     }
 
     private lateinit var windowManager: WindowManager
@@ -107,13 +108,15 @@ class FloatingService : Service() {
         val netPerHour = net / (totalMinutes / 60.0)
         val grossPerHour = fare / (totalMinutes / 60.0)
         val farePerKm = fare / totalKm
-        val targetPerHour = DAILY_NET_TARGET / HOURS_PER_DAY
-        val profitable = net > 0.0 && netPerHour >= targetPerHour
+        val profitMargin = if (fare > 0.0) (net / fare) * 100.0 else 0.0
+        val profitable = net > 0.0 && profitMargin >= MIN_ACCEPTABLE_MARGIN
         val verdict = if (profitable) "ACEITAR" else "RECUSAR"
         val reason = when {
             net <= 0.0 -> "A corrida não cobre os custos estimados."
-            netPerHour < targetPerHour -> "Fica abaixo da sua meta de R$ 50,00 líquidos por hora."
-            else -> "Atinge sua meta de rentabilidade por hora."
+            profitMargin < 30.0 -> "Margem muito baixa: abaixo de 30%."
+            profitMargin < MIN_ACCEPTABLE_MARGIN -> "Margem abaixo do mínimo recomendado de 40%."
+            profitMargin < IDEAL_PROFIT_MARGIN -> "Boa margem. A referência ideal é 50%."
+            else -> "Excelente margem: atingiu ou superou os 50%."
         }
         return "$verdict\n" +
             "Recebimento: ${brl(fare)}\n" +
@@ -123,6 +126,7 @@ class FloatingService : Service() {
             "Bruto/h: ${brl(grossPerHour)}\n" +
             "Líquido estimado: ${brl(net)}\n" +
             "Líquido/h: ${brl(netPerHour)}\n" +
+            "Margem líquida: ${number(profitMargin)}%\n" +
             "Valor por km: ${brl(farePerKm)}\n" + reason
     }
 
